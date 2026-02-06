@@ -212,8 +212,16 @@ private func createLocalImageGenerator(queue: DispatchQueue) -> (String, LocalIm
   }
 #endif
 
-enum CLIError: Error {
-  case invalidModelPath
+enum CLIError: LocalizedError {
+  case invalidModelPath(path: String)
+
+  var errorDescription: String? {
+    switch self {
+    case .invalidModelPath(let path):
+      return
+        "The model directory path provided ('\(path)') is invalid or does not exist. Please check the path and try again."
+    }
+  }
 }
 
 // Server info structure matching ServerArgu
@@ -384,6 +392,9 @@ struct gRPCServerCLI: ParsableCommand {
   var echoOnQueue: Bool = false
 
   mutating func run() throws {
+    print("🎨 Draw Things gRPC Server CLI")
+    print("========================================")
+
     #if os(Linux)
       if supervised {
         // Run in supervised mode
@@ -412,7 +423,7 @@ struct gRPCServerCLI: ParsableCommand {
 
     if exists && isDirectory.boolValue {
     } else {
-      throw CLIError.invalidModelPath
+      throw CLIError.invalidModelPath(path: modelsDirectory)
     }
 
     if !datadogAPIKey.isEmpty {
@@ -462,10 +473,7 @@ struct gRPCServerCLI: ParsableCommand {
       {
         print("Using another models directory: \(secondaryModelsDirectory)")
       } else {
-        print(
-          "Warning: Provided models directory path is not a valid directory: \(secondaryModelsDirectory)"
-        )
-        throw CLIError.invalidModelPath
+        throw CLIError.invalidModelPath(path: secondaryModelsDirectory)
       }
       ModelZoo.externalUrls = [
         URL(fileURLWithPath: modelsDirectory), URL(fileURLWithPath: secondaryModelsDirectory),
@@ -561,9 +569,11 @@ struct gRPCServerCLI: ParsableCommand {
     let server: Server = try serverFuture.wait()
 
     if let localAddress = server.channel.localAddress, let port = localAddress.port {
-      print("Server started on local address: \(localAddress), port \(port)")
+      print("✅ Server successfully started!")
+      print("📍 Address: \(localAddress)")
+      print("🔌 Port: \(port)")
     } else {
-      print("Server started, but port is unknown")
+      print("⚠️ Server started, but port is unknown")
     }
     let advertiser: GRPCServerAdvertiser = GRPCServerAdvertiser(name: name)
     advertiser.startAdvertising(port: Int32(port), TLS: TLS)
