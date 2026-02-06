@@ -118,12 +118,15 @@ func clipDenoised<T: TensorNumeric & BinaryFloatingPoint>(_ x: DynamicGraph.Tens
   let x = x.clamped(-2...2)
   let shape = x.shape
   let y = x.rawValue.toCPU()
+  let count = shape[1] * shape[2] * shape[3]
   var values = [Float]()
-  for i in 0..<shape[1] {
-    for j in 0..<shape[2] {
-      for k in 0..<shape[3] {
-        values.append(abs(Float(y[0, i, j, k])))
-      }
+  // Reserve capacity to avoid repeated allocations.
+  values.reserveCapacity(count)
+  // Access raw buffer for faster iteration, avoiding nested loop and subscript overhead.
+  y.withUnsafeBytes {
+    let p = $0.baseAddress!.assumingMemoryBound(to: T.self)
+    for i in 0..<count {
+      values.append(abs(Float(p[i])))
     }
   }
   values.sort()
