@@ -636,14 +636,14 @@ extension EulerASampler: Sampler {
             rightScalar: Float(sigmaDown - sigma * sigmaDown - sigma * (1 - sigmas[i + 1])))
         case .v:
           // denoised = Float(1.0 / (sigma * sigma + 1)) * x - (sigma * sqrtAlphaCumprod) * et
+          let denomSq = sigma * sigma + 1
           denoised = Functional.add(
-            left: x, right: et, leftScalar: Float(1.0 / (sigma * sigma + 1)),
+            left: x, right: et, leftScalar: Float(1.0 / denomSq),
             rightScalar: Float(-sigma * sqrtAlphaCumprod))
           // d = (x - denoised) / sigma // (x - Float(1.0 / (sigma * sigma + 1)) * x + (sigma * sqrtAlphaCumprod) * et) / sigma = (sigma / (sigma * sigma + 1)) * x + sqrtAlphaCumprod * et
-          let d = Functional.add(
-            left: x, right: et, leftScalar: Float(sigma / (sigma * sigma + 1)),
-            rightScalar: Float(sqrtAlphaCumprod))
-          x = Functional.add(left: x, right: d, leftScalar: 1, rightScalar: Float(dt))
+          x = Functional.add(
+            left: x, right: et, leftScalar: Float(1 + dt * sigma / denomSq),
+            rightScalar: Float(dt * sqrtAlphaCumprod))
         case .epsilon:
           denoised = Functional.add(left: x, right: et, rightScalar: Float(-sigma))
           if version == .kandinsky21 {
@@ -657,15 +657,16 @@ extension EulerASampler: Sampler {
           }
         case .edm(let sigmaData):
           let sigmaData2 = sigmaData * sigmaData
+          let denomSq = sigma * sigma + sigmaData2
+          let denom = denomSq.squareRoot()
           // denoised = Float(sigmaData2 / (sigma * sigma + sigmaData2)) * x + Float(sigma * sigmaData / (sigma * sigma + sigmaData2).squareRoot()) * et
           denoised = Functional.add(
-            left: x, right: et, leftScalar: Float(sigmaData2 / (sigma * sigma + sigmaData2)),
-            rightScalar: Float(sigma * sigmaData / (sigma * sigma + sigmaData2).squareRoot()))
+            left: x, right: et, leftScalar: Float(sigmaData2 / denomSq),
+            rightScalar: Float(sigma * sigmaData / denom))
           // d = (x - denoised) / sigma // (x - sigmaData2 / (sigma * sigma + sigmaData2) * x - (sigma * sigmaData / (sigma * sigma + sigmaData2).squareRoot()) * et) / sigma
-          let d = Functional.add(
-            left: x, right: et, leftScalar: Float(sigma / (sigma * sigma + sigmaData2)),
-            rightScalar: Float(-sigmaData / (sigma * sigma + sigmaData2).squareRoot()))
-          x = Functional.add(left: x, right: d, leftScalar: 1, rightScalar: Float(dt))
+          x = Functional.add(
+            left: x, right: et, leftScalar: Float(1 + dt * sigma / denomSq),
+            rightScalar: Float(dt * -sigmaData / denom))
         }
         oldDenoised = denoised
         noise.randn(std: 1, mean: 0)
