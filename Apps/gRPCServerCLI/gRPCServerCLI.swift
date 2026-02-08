@@ -213,7 +213,16 @@ private func createLocalImageGenerator(queue: DispatchQueue) -> (String, LocalIm
 #endif
 
 enum CLIError: Error {
-  case invalidModelPath
+  case invalidModelPath(String)
+}
+
+extension CLIError: LocalizedError {
+  public var errorDescription: String? {
+    switch self {
+    case .invalidModelPath(let path):
+      return "The provided models directory path is invalid or does not exist: \(path)"
+    }
+  }
 }
 
 // Server info structure matching ServerArgu
@@ -245,6 +254,17 @@ extension AddServersConfiguration {
 enum ConfigurationError: Error {
   case invalidJSON
   case encodingError
+}
+
+extension ConfigurationError: LocalizedError {
+  public var errorDescription: String? {
+    switch self {
+    case .invalidJSON:
+      return "The provided configuration string could not be encoded as UTF-8."
+    case .encodingError:
+      return "An encoding error occurred."
+    }
+  }
 }
 
 @main
@@ -412,7 +432,7 @@ struct gRPCServerCLI: ParsableCommand {
 
     if exists && isDirectory.boolValue {
     } else {
-      throw CLIError.invalidModelPath
+      throw CLIError.invalidModelPath(modelsDirectory)
     }
 
     if !datadogAPIKey.isEmpty {
@@ -462,10 +482,7 @@ struct gRPCServerCLI: ParsableCommand {
       {
         print("Using another models directory: \(secondaryModelsDirectory)")
       } else {
-        print(
-          "Warning: Provided models directory path is not a valid directory: \(secondaryModelsDirectory)"
-        )
-        throw CLIError.invalidModelPath
+        throw CLIError.invalidModelPath(secondaryModelsDirectory)
       }
       ModelZoo.externalUrls = [
         URL(fileURLWithPath: modelsDirectory), URL(fileURLWithPath: secondaryModelsDirectory),
