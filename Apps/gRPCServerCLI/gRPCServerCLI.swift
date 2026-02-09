@@ -22,6 +22,22 @@ import ServerLoRALoader
 import Tokenizer
 import Utils
 
+private enum ANSIColor: String {
+  case red = "\u{001B}[31m"
+  case green = "\u{001B}[32m"
+  case yellow = "\u{001B}[33m"
+  case cyan = "\u{001B}[36m"
+  case reset = "\u{001B}[0m"
+  case bold = "\u{001B}[1m"
+}
+
+private func printStyled(_ message: String, color: ANSIColor? = nil, bold: Bool = false) {
+  var style = ""
+  if bold { style += ANSIColor.bold.rawValue }
+  if let color = color { style += color.rawValue }
+  print("\(style)\(message)\(ANSIColor.reset.rawValue)")
+}
+
 private func createTemporaryDirectory() -> String {
   let fileManager = FileManager.default
   let tempDirURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(
@@ -412,6 +428,8 @@ struct gRPCServerCLI: ParsableCommand {
 
     if exists && isDirectory.boolValue {
     } else {
+      printStyled("❌ Error: Model directory not found at '\(modelsDirectory)'", color: .red, bold: true)
+      printStyled("Please check the path and try again.", color: .yellow)
       throw CLIError.invalidModelPath
     }
 
@@ -560,11 +578,15 @@ struct gRPCServerCLI: ParsableCommand {
 
     let server: Server = try serverFuture.wait()
 
+    printStyled("\n✨ Draw Things Server is running!", color: .green, bold: true)
     if let localAddress = server.channel.localAddress, let port = localAddress.port {
-      print("Server started on local address: \(localAddress), port \(port)")
+      print("   📍 Address: \(localAddress)")
+      print("   🔌 Port:    \(port)")
     } else {
-      print("Server started, but port is unknown")
+      print("   📍 Address: Unknown")
     }
+    print("   📁 Models:  \(modelsDirectory)")
+    printStyled("Press Ctrl+C to stop.\n", color: .cyan)
     let advertiser: GRPCServerAdvertiser = GRPCServerAdvertiser(name: name)
     advertiser.startAdvertising(port: Int32(port), TLS: TLS)
 
