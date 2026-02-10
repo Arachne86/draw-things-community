@@ -1,6 +1,11 @@
 import ArgumentParser
 import Diffusion
 import Foundation
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 import ModelOp
 import ModelZoo
 import NNC
@@ -39,9 +44,21 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    var lastProgress = -1
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: { progress in
+      let percentage = Int(progress * 100)
+      if percentage > lastProgress {
+        lastProgress = percentage
+        let barLength = 20
+        let filledLength = Int(Double(barLength) * Double(progress))
+        let bar = String(repeating: "=", count: filledLength)
+          + String(repeating: " ", count: barLength - filledLength)
+        print("\r[\(bar)] \(percentage)% ", terminator: "")
+        fflush(stdout)
+      }
     }
+    print("")
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
       $0.hasSuffix("_vae_f16.ckpt")
