@@ -1,4 +1,9 @@
 import ArgumentParser
+#if canImport(Darwin)
+  import Darwin
+#elseif canImport(Glibc)
+  import Glibc
+#endif
 import Diffusion
 import Foundation
 import ModelOp
@@ -38,8 +43,15 @@ struct Converter: ParsableCommand {
     let (modelVersion, didImportTIEmbedding, textEmbeddingLength, isLoHa) = try LoRAImporter.import(
       downloadedFile: file, name: name, filename: fileName, scaleFactor: scaleFactor,
       forceVersion: version
-    ) { _ in
+    ) { progress in
+      let width = 40
+      let filled = Int(progress * Float(width))
+      let empty = width - filled
+      let bar = String(repeating: "=", count: filled) + String(repeating: " ", count: empty)
+      print("\rConverting: [\(bar)] \(Int(progress * 100))%", terminator: "")
+      fflush(stdout)
     }
+    print("")
     let specification = Specification(
       name: name, file: fileName, version: modelVersion, TIEmbedding: didImportTIEmbedding,
       textEmbeddingLength: textEmbeddingLength, isLoHa: isLoHa)

@@ -1,4 +1,9 @@
 import ArgumentParser
+#if canImport(Darwin)
+  import Darwin
+#elseif canImport(Glibc)
+  import Glibc
+#endif
 import Diffusion
 import Foundation
 import ModelOp
@@ -40,8 +45,15 @@ struct Converter: ParsableCommand {
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: { progress in
+      let width = 40
+      let filled = Int(progress * Float(width))
+      let empty = width - filled
+      let bar = String(repeating: "=", count: filled) + String(repeating: " ", count: empty)
+      print("\rConverting: [\(bar)] \(Int(progress * 100))%", terminator: "")
+      fflush(stdout)
     }
+    print("")
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
       $0.hasSuffix("_vae_f16.ckpt")
