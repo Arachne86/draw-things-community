@@ -1,9 +1,23 @@
 import ArgumentParser
 import Diffusion
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import ModelOp
 import ModelZoo
 import NNC
+
+func printProgress(_ progress: Float) {
+  let width = 40
+  let percentage = Int(progress * 100)
+  let filled = Int(progress * Float(width))
+  let bar = String(repeating: "=", count: filled) + String(repeating: " ", count: width - filled)
+  fputs("\r[\(bar)] \(percentage)%", stderr)
+  fflush(stderr)
+}
 
 extension ModelVersion: ExpressibleByArgument {}
 
@@ -38,8 +52,10 @@ struct Converter: ParsableCommand {
     let (modelVersion, didImportTIEmbedding, textEmbeddingLength, isLoHa) = try LoRAImporter.import(
       downloadedFile: file, name: name, filename: fileName, scaleFactor: scaleFactor,
       forceVersion: version
-    ) { _ in
+    ) {
+      printProgress($0)
     }
+    fputs("\n", stderr)
     let specification = Specification(
       name: name, file: fileName, version: modelVersion, TIEmbedding: didImportTIEmbedding,
       textEmbeddingLength: textEmbeddingLength, isLoHa: isLoHa)
