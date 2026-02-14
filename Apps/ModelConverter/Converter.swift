@@ -1,6 +1,11 @@
 import ArgumentParser
 import Diffusion
 import Foundation
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 import ModelOp
 import ModelZoo
 import NNC
@@ -39,8 +44,30 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    var lastProgress = -1
+    let isTTY = isatty(FileHandle.standardError.fileDescriptor) == 1
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: { progress in
+      let progress = min(max(progress, 0), 1)
+      let percentage = Int(progress * 100)
+      if percentage != lastProgress {
+        if isTTY {
+          let barLength = 50
+          let filledLength = Int(Double(barLength) * Double(progress))
+          let bar =
+            String(repeating: "=", count: filledLength)
+            + String(repeating: " ", count: barLength - filledLength)
+          let message = String(format: "\rConverting: [%@] %3d%%", bar, percentage)
+          FileHandle.standardError.write(Data(message.utf8))
+        } else if percentage % 10 == 0 {
+          let message = String(format: "Converting: %3d%%\n", percentage)
+          FileHandle.standardError.write(Data(message.utf8))
+        }
+        lastProgress = percentage
+      }
+    }
+    if isTTY {
+      FileHandle.standardError.write(Data("\n".utf8))
     }
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
