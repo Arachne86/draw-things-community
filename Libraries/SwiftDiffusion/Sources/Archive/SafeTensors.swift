@@ -205,13 +205,20 @@ extension TensorDataArchive {
           )
           f32.withUnsafeMutableBytes {
             guard let f32 = $0.baseAddress?.assumingMemoryBound(to: Float.self) else { return }
+            // Use withUnsafeBufferPointer to avoid array bounds checks in the hot loop.
             if tensorDescriptor.storage.FP8_E4M3 {
-              for i in 0..<count {
-                f32[i] = F8_E4M3[Int(fp8[i])]
+              F8_E4M3.withUnsafeBufferPointer { table in
+                guard let table = table.baseAddress else { return }
+                for i in 0..<count {
+                  f32[i] = table[Int(fp8[i])]
+                }
               }
             } else if tensorDescriptor.storage.FP8_E5M2 {
-              for i in 0..<count {
-                f32[i] = F8_E5M2[Int(fp8[i])]
+              F8_E5M2.withUnsafeBufferPointer { table in
+                guard let table = table.baseAddress else { return }
+                for i in 0..<count {
+                  f32[i] = table[Int(fp8[i])]
+                }
               }
             }
           }
@@ -265,13 +272,20 @@ extension TensorDataArchive {
           )
           f32.withUnsafeMutableBytes {
             guard let f32 = $0.baseAddress?.assumingMemoryBound(to: Float.self) else { return }
+            // Use withUnsafeBufferPointer to avoid array bounds checks in the hot loop.
             if tensorDescriptor.storage.FP8_E4M3 {
-              for i in 0..<count {
-                f32[i] = F8_E4M3[Int(fp8[i])]
+              F8_E4M3.withUnsafeBufferPointer { table in
+                guard let table = table.baseAddress else { return }
+                for i in 0..<count {
+                  f32[i] = table[Int(fp8[i])]
+                }
               }
             } else if tensorDescriptor.storage.FP8_E5M2 {
-              for i in 0..<count {
-                f32[i] = F8_E5M2[Int(fp8[i])]
+              F8_E5M2.withUnsafeBufferPointer { table in
+                guard let table = table.baseAddress else { return }
+                for i in 0..<count {
+                  f32[i] = table[Int(fp8[i])]
+                }
               }
             }
           }
