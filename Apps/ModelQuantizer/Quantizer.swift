@@ -1,6 +1,13 @@
 import ArgumentParser
 import Diffusion
+import Foundation
 import NNC
+
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
 
 @main
 struct Quantizer: ParsableCommand {
@@ -35,9 +42,18 @@ struct Quantizer: ParsableCommand {
       inputFile, flags: .readOnly, externalStore: TensorData.externalStore(filePath: inputFile)
     ) { store in
       let keys = store.keys
-
+      let total = keys.count
+      var current = 0
       graph.openStore(outputFile) {
         for key in keys {
+          current += 1
+          let percentage = Float(current) / Float(total) * 100
+          print(String(format: "\rProgress: %.1f%%", percentage), terminator: "")
+          #if canImport(Glibc)
+            fflush(stdout)
+          #elseif canImport(Darwin)
+            fflush(stdout)
+          #endif
           guard let tensor = store.read(key, codec: [.q8p, .q8p, .ezm7, .externalData]) else {
             continue
           }
@@ -267,5 +283,6 @@ struct Quantizer: ParsableCommand {
         }
       }
     }
+    print("")
   }
 }
