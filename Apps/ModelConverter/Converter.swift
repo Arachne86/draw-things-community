@@ -5,6 +5,12 @@ import ModelOp
 import ModelZoo
 import NNC
 
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
+
 @main
 struct Converter: ParsableCommand {
   @Option(
@@ -40,8 +46,16 @@ struct Converter: ParsableCommand {
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: {
+      let percentage = $0 * 100
+      print(String(format: "\rProgress: %.1f%%", percentage), terminator: "")
+      #if canImport(Glibc)
+        fflush(stdout)
+      #elseif canImport(Darwin)
+        fflush(stdout)
+      #endif
     }
+    print("")
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
       $0.hasSuffix("_vae_f16.ckpt")

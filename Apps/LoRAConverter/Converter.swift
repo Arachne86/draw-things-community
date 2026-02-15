@@ -5,6 +5,12 @@ import ModelOp
 import ModelZoo
 import NNC
 
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
+
 extension ModelVersion: ExpressibleByArgument {}
 
 @main
@@ -38,8 +44,16 @@ struct Converter: ParsableCommand {
     let (modelVersion, didImportTIEmbedding, textEmbeddingLength, isLoHa) = try LoRAImporter.import(
       downloadedFile: file, name: name, filename: fileName, scaleFactor: scaleFactor,
       forceVersion: version
-    ) { _ in
+    ) {
+      let percentage = $0 * 100
+      print(String(format: "\rProgress: %.1f%%", percentage), terminator: "")
+      #if canImport(Glibc)
+        fflush(stdout)
+      #elseif canImport(Darwin)
+        fflush(stdout)
+      #endif
     }
+    print("")
     let specification = Specification(
       name: name, file: fileName, version: modelVersion, TIEmbedding: didImportTIEmbedding,
       textEmbeddingLength: textEmbeddingLength, isLoHa: isLoHa)
