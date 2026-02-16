@@ -5,6 +5,12 @@ import ModelOp
 import ModelZoo
 import NNC
 
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
+
 extension ModelVersion: ExpressibleByArgument {}
 
 @main
@@ -35,10 +41,28 @@ struct Converter: ParsableCommand {
     ModelZoo.externalUrls = [URL(fileURLWithPath: outputDirectory)]
     let fileName = Importer.cleanup(filename: name) + "_lora_f16.ckpt"
     let scaleFactor = scaleFactor ?? 1.0
+    var lastProgress = -1
+    let isTTY = isatty(FileHandle.standardError.fileDescriptor) != 0
     let (modelVersion, didImportTIEmbedding, textEmbeddingLength, isLoHa) = try LoRAImporter.import(
       downloadedFile: file, name: name, filename: fileName, scaleFactor: scaleFactor,
       forceVersion: version
-    ) { _ in
+    ) { progress in
+      let p = Int(progress * 100)
+      if p > lastProgress {
+        lastProgress = p
+        if isTTY {
+          fputs(String(format: "\rConverting... %3d%%", p), stderr)
+          fflush(stderr)
+        } else {
+          if p % 10 == 0 {
+            fputs(String(format: "Converting... %3d%%\n", p), stderr)
+            fflush(stderr)
+          }
+        }
+      }
+    }
+    if isTTY {
+      fputs("\n", stderr)
     }
     let specification = Specification(
       name: name, file: fileName, version: modelVersion, TIEmbedding: didImportTIEmbedding,

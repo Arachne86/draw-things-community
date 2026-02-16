@@ -5,6 +5,12 @@ import ModelOp
 import ModelZoo
 import NNC
 
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
+
 @main
 struct Converter: ParsableCommand {
   @Option(
@@ -39,8 +45,26 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    var lastProgress = -1
+    let isTTY = isatty(FileHandle.standardError.fileDescriptor) != 0
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: { progress in
+      let p = Int(progress * 100)
+      if p > lastProgress {
+        lastProgress = p
+        if isTTY {
+          fputs(String(format: "\rConverting... %3d%%", p), stderr)
+          fflush(stderr)
+        } else {
+          if p % 10 == 0 {
+            fputs(String(format: "Converting... %3d%%\n", p), stderr)
+            fflush(stderr)
+          }
+        }
+      }
+    }
+    if isTTY {
+      fputs("\n", stderr)
     }
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
