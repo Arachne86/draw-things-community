@@ -4,6 +4,11 @@ import Foundation
 import ModelOp
 import ModelZoo
 import NNC
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 
 extension ModelVersion: ExpressibleByArgument {}
 
@@ -22,6 +27,33 @@ struct Converter: ParsableCommand {
   @Option(name: .shortAndLong, help: "The directory to write the output files to.")
   var outputDirectory: String
 
+  final class Progress {
+    var lastProgress: Float = 0
+    func update(_ progress: Float) {
+      guard progress > lastProgress + 0.005 || progress >= 1.0 else { return }
+      lastProgress = progress
+      let width = 40
+      let percent = Int(progress * 100)
+      let filled = Int(progress * Float(width))
+      let empty = width - filled
+      let bar = String(repeating: "=", count: filled) + String(repeating: " ", count: empty)
+      let output = "\r[\(bar)] \(percent)%"
+      #if os(Linux)
+        fputs(output, Glibc.stderr)
+        if progress >= 1.0 {
+          fputs("\n", Glibc.stderr)
+        }
+        fflush(Glibc.stderr)
+      #else
+        fputs(output, stderr)
+        if progress >= 1.0 {
+          fputs("\n", stderr)
+        }
+        fflush(stderr)
+      #endif
+    }
+  }
+
   private struct Specification: Codable {
     var name: String
     var file: String
@@ -35,10 +67,12 @@ struct Converter: ParsableCommand {
     ModelZoo.externalUrls = [URL(fileURLWithPath: outputDirectory)]
     let fileName = Importer.cleanup(filename: name) + "_lora_f16.ckpt"
     let scaleFactor = scaleFactor ?? 1.0
+    let progress = Progress()
     let (modelVersion, didImportTIEmbedding, textEmbeddingLength, isLoHa) = try LoRAImporter.import(
       downloadedFile: file, name: name, filename: fileName, scaleFactor: scaleFactor,
       forceVersion: version
-    ) { _ in
+    ) {
+      progress.update($0)
     }
     let specification = Specification(
       name: name, file: fileName, version: modelVersion, TIEmbedding: didImportTIEmbedding,

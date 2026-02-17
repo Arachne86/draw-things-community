@@ -4,6 +4,11 @@ import Foundation
 import ModelOp
 import ModelZoo
 import NNC
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 
 @main
 struct Converter: ParsableCommand {
@@ -19,6 +24,33 @@ struct Converter: ParsableCommand {
   var outputDirectory: String
   @Flag(help: "Whether to convert the text encoder(s).")
   var textEncoders = false
+
+  final class Progress {
+    var lastProgress: Float = 0
+    func update(_ progress: Float) {
+      guard progress > lastProgress + 0.005 || progress >= 1.0 else { return }
+      lastProgress = progress
+      let width = 40
+      let percent = Int(progress * 100)
+      let filled = Int(progress * Float(width))
+      let empty = width - filled
+      let bar = String(repeating: "=", count: filled) + String(repeating: " ", count: empty)
+      let output = "\r[\(bar)] \(percent)%"
+      #if os(Linux)
+        fputs(output, Glibc.stderr)
+        if progress >= 1.0 {
+          fputs("\n", Glibc.stderr)
+        }
+        fflush(Glibc.stderr)
+      #else
+        fputs(output, stderr)
+        if progress >= 1.0 {
+          fputs("\n", stderr)
+        }
+        fflush(stderr)
+      #endif
+    }
+  }
 
   private struct Specification: Codable {
     var name: String
@@ -39,8 +71,10 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    let progress = Progress()
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: {
+      progress.update($0)
     }
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
