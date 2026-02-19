@@ -39,8 +39,24 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    var lastProgress = -1
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: { p in
+      let percentage = Int(p * 100)
+      if percentage > lastProgress {
+        let barWidth = 20
+        let filledWidth = Int(Double(barWidth) * Double(p))
+        let bar =
+          String(repeating: "=", count: filledWidth) + String(repeating: " ", count: barWidth - filledWidth)
+        let message = String(format: "\rConverting... [%@] %3d%%", bar, percentage)
+        if let data = message.data(using: .utf8) {
+          try? FileHandle.standardError.write(contentsOf: data)
+        }
+        lastProgress = percentage
+      }
+    }
+    if let data = "\n".data(using: .utf8) {
+      try? FileHandle.standardError.write(contentsOf: data)
     }
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
