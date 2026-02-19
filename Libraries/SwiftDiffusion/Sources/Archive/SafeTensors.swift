@@ -206,12 +206,22 @@ extension TensorDataArchive {
           f32.withUnsafeMutableBytes {
             guard let f32 = $0.baseAddress?.assumingMemoryBound(to: Float.self) else { return }
             if tensorDescriptor.storage.FP8_E4M3 {
-              for i in 0..<count {
-                f32[i] = F8_E4M3[Int(fp8[i])]
+              // Optimization: Use withUnsafeBufferPointer to avoid array bounds checks inside the loop
+              F8_E4M3.withUnsafeBufferPointer { p in
+                if let base = p.baseAddress {
+                  for i in 0..<count {
+                    f32[i] = base[Int(fp8[i])]
+                  }
+                }
               }
             } else if tensorDescriptor.storage.FP8_E5M2 {
-              for i in 0..<count {
-                f32[i] = F8_E5M2[Int(fp8[i])]
+              // Optimization: Use withUnsafeBufferPointer to avoid array bounds checks inside the loop
+              F8_E5M2.withUnsafeBufferPointer { p in
+                if let base = p.baseAddress {
+                  for i in 0..<count {
+                    f32[i] = base[Int(fp8[i])]
+                  }
+                }
               }
             }
           }
@@ -266,12 +276,22 @@ extension TensorDataArchive {
           f32.withUnsafeMutableBytes {
             guard let f32 = $0.baseAddress?.assumingMemoryBound(to: Float.self) else { return }
             if tensorDescriptor.storage.FP8_E4M3 {
-              for i in 0..<count {
-                f32[i] = F8_E4M3[Int(fp8[i])]
+              // Optimization: Use withUnsafeBufferPointer to avoid array bounds checks inside the loop
+              F8_E4M3.withUnsafeBufferPointer { p in
+                if let base = p.baseAddress {
+                  for i in 0..<count {
+                    f32[i] = base[Int(fp8[i])]
+                  }
+                }
               }
             } else if tensorDescriptor.storage.FP8_E5M2 {
-              for i in 0..<count {
-                f32[i] = F8_E5M2[Int(fp8[i])]
+              // Optimization: Use withUnsafeBufferPointer to avoid array bounds checks inside the loop
+              F8_E5M2.withUnsafeBufferPointer { p in
+                if let base = p.baseAddress {
+                  for i in 0..<count {
+                    f32[i] = base[Int(fp8[i])]
+                  }
+                }
               }
             }
           }
