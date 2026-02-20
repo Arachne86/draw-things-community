@@ -1,4 +1,9 @@
 import ArgumentParser
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 import Diffusion
 import Foundation
 import ModelOp
@@ -39,9 +44,43 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
-    let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    #if os(Linux)
+      let stderr = Glibc.stderr
+    #else
+      let stderr = Darwin.stderr
+    #endif
+    let isTTY = isatty(STDERR_FILENO) != 0
+    var progressShown = false
+    var finished = false
+    defer {
+      if isTTY && progressShown && !finished {
+        fputs("\n", stderr)
+      }
     }
+    var lastPercentage = -1
+    let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
+    } progress: { p in
+      if isTTY {
+        progressShown = true
+        let p = min(max(p, 0), 1)
+        let percentage = Int(p * 100)
+        if percentage != lastPercentage {
+          let barLength = 20
+          let filledLength = Int(p * Float(barLength))
+          let bar =
+            String(repeating: "█", count: filledLength)
+            + String(repeating: "░", count: barLength - filledLength)
+          let output = String(format: "\rConverting... [%@] %3d%%", bar, percentage)
+          fputs(output, stderr)
+          fflush(stderr)
+          lastPercentage = percentage
+        }
+      }
+    }
+    if isTTY && progressShown {
+      fputs("\n", stderr)
+    }
+    finished = true
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
       $0.hasSuffix("_vae_f16.ckpt")
