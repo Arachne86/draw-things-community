@@ -1,6 +1,52 @@
 import ArgumentParser
 import Diffusion
+import Foundation
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 import NNC
+
+final class Progress {
+  var lastProgress: Float = 0
+  var lastUpdate: Date = Date()
+
+  func update(_ progress: Float) {
+    let now = Date()
+    // Update at most every 0.1 seconds or if finished
+    guard progress >= 1.0 || (progress > lastProgress && now.timeIntervalSince(lastUpdate) > 0.1)
+    else { return }
+
+    lastProgress = progress
+    lastUpdate = now
+
+    let percentage = Int(min(progress, 1.0) * 100)
+    let barLength = 20
+    let filledLength = Int(min(progress, 1.0) * Float(barLength))
+    let bar = String(repeating: "=", count: filledLength)
+      + String(repeating: " ", count: barLength - filledLength)
+
+    // Use stderr to avoid polluting stdout (which might be used for JSON output)
+    let message = "\rConverting... [\(bar)] \(percentage)%"
+
+    #if os(Linux)
+      fputs(message, Glibc.stderr)
+      fflush(Glibc.stderr)
+    #else
+      fputs(message, Darwin.stderr)
+      fflush(Darwin.stderr)
+    #endif
+
+    if progress >= 1.0 {
+      #if os(Linux)
+        fputs("\n", Glibc.stderr)
+      #else
+        fputs("\n", Darwin.stderr)
+      #endif
+    }
+  }
+}
 
 @main
 struct Quantizer: ParsableCommand {
@@ -35,12 +81,17 @@ struct Quantizer: ParsableCommand {
       inputFile, flags: .readOnly, externalStore: TensorData.externalStore(filePath: inputFile)
     ) { store in
       let keys = store.keys
+      let total = keys.count
+      let progress = Progress()
+      var count = 0
 
       graph.openStore(outputFile) {
         for key in keys {
+          count += 1
           guard let tensor = store.read(key, codec: [.q8p, .q8p, .ezm7, .externalData]) else {
             continue
           }
+          progress.update(Float(count) / Float(total))
 
           // First convert the tensor to FP16, and then to q8p.
           let fp16 = Tensor<FloatType>(from: tensor)

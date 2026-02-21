@@ -1,9 +1,54 @@
 import ArgumentParser
 import Diffusion
 import Foundation
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 import ModelOp
 import ModelZoo
 import NNC
+
+final class Progress {
+  var lastProgress: Float = 0
+  var lastUpdate: Date = Date()
+
+  func update(_ progress: Float) {
+    let now = Date()
+    // Update at most every 0.1 seconds or if finished
+    guard progress >= 1.0 || (progress > lastProgress && now.timeIntervalSince(lastUpdate) > 0.1)
+    else { return }
+
+    lastProgress = progress
+    lastUpdate = now
+
+    let percentage = Int(min(progress, 1.0) * 100)
+    let barLength = 20
+    let filledLength = Int(min(progress, 1.0) * Float(barLength))
+    let bar = String(repeating: "=", count: filledLength)
+      + String(repeating: " ", count: barLength - filledLength)
+
+    // Use stderr to avoid polluting stdout (which might be used for JSON output)
+    let message = "\rConverting... [\(bar)] \(percentage)%"
+
+    #if os(Linux)
+      fputs(message, Glibc.stderr)
+      fflush(Glibc.stderr)
+    #else
+      fputs(message, Darwin.stderr)
+      fflush(Darwin.stderr)
+    #endif
+
+    if progress >= 1.0 {
+      #if os(Linux)
+        fputs("\n", Glibc.stderr)
+      #else
+        fputs("\n", Darwin.stderr)
+      #endif
+    }
+  }
+}
 
 @main
 struct Converter: ParsableCommand {
@@ -39,8 +84,10 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    let progress = Progress()
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: {
+      progress.update($0)
     }
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
