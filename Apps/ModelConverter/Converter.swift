@@ -1,12 +1,54 @@
 import ArgumentParser
 import Diffusion
 import Foundation
+#if canImport(Darwin)
+  import Darwin
+#elseif canImport(Glibc)
+  import Glibc
+#endif
 import ModelOp
 import ModelZoo
 import NNC
 
 @main
 struct Converter: ParsableCommand {
+  private final class Progress {
+    var lastUpdate: Date = Date()
+    var isTTY: Bool = false
+
+    init() {
+      #if canImport(Darwin)
+        isTTY = isatty(FileHandle.standardError.fileDescriptor) != 0
+      #elseif canImport(Glibc)
+        isTTY = isatty(FileHandle.standardError.fileDescriptor) != 0
+      #endif
+    }
+
+    func update(_ value: Float) {
+      let now = Date()
+      if now.timeIntervalSince(lastUpdate) < 0.1 && value < 1.0 {
+        return
+      }
+      lastUpdate = now
+
+      let clampedValue = min(max(value, 0.0), 1.0)
+      if isTTY {
+        let percent = Int(clampedValue * 100)
+        let barLength = 20
+        let filledLength = Int(clampedValue * Float(barLength))
+        let bar = String(repeating: "=", count: filledLength)
+          + String(repeating: " ", count: barLength - filledLength)
+        var output = "\rConverting: [\(bar)] \(percent)%"
+        if value >= 1.0 {
+          output += "\n"
+        }
+        if let data = output.data(using: .utf8) {
+          try? FileHandle.standardError.write(contentsOf: data)
+        }
+      }
+    }
+  }
+
   @Option(
     name: .shortAndLong,
     help: "The model file that is either the safetensors or the PyTorch checkpoint.")
@@ -39,9 +81,12 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    let progress = Progress()
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: {
+      progress.update($0)
     }
+    progress.update(1.0)
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
       $0.hasSuffix("_vae_f16.ckpt")
