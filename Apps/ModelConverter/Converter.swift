@@ -1,9 +1,69 @@
+#if os(Linux)
+  import Glibc
+#else
+  import Darwin
+#endif
 import ArgumentParser
 import Diffusion
 import Foundation
 import ModelOp
 import ModelZoo
 import NNC
+
+struct StandardError: TextOutputStream {
+  func write(_ string: String) {
+    #if os(Linux)
+      fputs(string, Glibc.stderr)
+    #else
+      fputs(string, Darwin.stderr)
+    #endif
+  }
+}
+
+var standardError = StandardError()
+
+final class Progress {
+  var lastUpdate: Date = Date()
+  let isTTY: Bool
+  var barLength: Int = 30
+
+  init() {
+    #if os(Linux)
+      isTTY = isatty(FileHandle.standardError.fileDescriptor) != 0
+    #else
+      isTTY = isatty(FileHandle.standardError.fileDescriptor) != 0
+    #endif
+  }
+
+  func update(_ value: Float) {
+    let now = Date()
+    // Debounce: update at most every 0.1s
+    if now.timeIntervalSince(lastUpdate) < 0.1 && value < 1.0 && value > 0 {
+      return
+    }
+    lastUpdate = now
+
+    if isTTY {
+      let clampedValue = min(max(value, 0.0), 1.0)
+      let percentage = Int(clampedValue * 100)
+      let filledLength = Int(Float(barLength) * clampedValue)
+      let bar = String(repeating: "=", count: filledLength)
+        + String(repeating: "-", count: barLength - filledLength)
+      print("\rConverting: [\(bar)] \(percentage)%", terminator: "", to: &standardError)
+      #if os(Linux)
+        fflush(Glibc.stderr)
+      #else
+        fflush(Darwin.stderr)
+      #endif
+    }
+  }
+
+  func finish() {
+    if isTTY {
+      print("", to: &standardError)
+    }
+  }
+}
 
 @main
 struct Converter: ParsableCommand {
@@ -39,9 +99,12 @@ struct Converter: ParsableCommand {
       filePath: file, modelName: fileName,
       isTextEncoderCustomized: textEncoders,
       autoencoderFilePath: autoencoderFile, textEncoderFilePath: nil, textEncoder2FilePath: nil)
+    let progress = Progress()
     let (filePaths, modelVersion, modifier, inspectionResult) = try importer.import { _ in
-    } progress: { _ in
+    } progress: { p in
+      progress.update(p)
     }
+    progress.finish()
     let fileNames = filePaths.map { ($0 as NSString).lastPathComponent }
     var autoencoder = fileNames.first {
       $0.hasSuffix("_vae_f16.ckpt")
